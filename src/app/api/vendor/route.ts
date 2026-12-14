@@ -5,19 +5,28 @@ import { prisma } from "@/lib/prisma";
 import bcrypt from "bcryptjs";
 import { encryptInitialPassword, generateInitialPassword, tryDecryptInitialPassword } from "@/lib/initial-password";
 import { parseVendorPositionCodes, parseVendorServicePricing, VENDOR_LOCATIONS, VENDOR_POSITIONS } from "@/lib/vendor-service-pricing";
+import { parseVendorCategory } from "@/lib/vendor-category";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
     if (!session) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const categoryParam = new URL(req.url).searchParams.get("category");
+    const vendorCategory = parseVendorCategory(categoryParam);
+    if (session.user.role === "VM" && categoryParam !== null && !vendorCategory) {
+      return NextResponse.json({ error: "Kategori vendor tidak valid." }, { status: 400 });
+    }
+
     const where = session.user.role === "VENDOR"
       ? session.user.vendorId ? { id: session.user.vendorId } : { id: "__missing_vendor__" }
-      : {};
+      : session.user.role === "VM"
+        ? { category: vendorCategory || "VENDOR_OS" }
+        : {};
 
     if (session.user.role === "VM") {
       const vendors = await prisma.vendor.findMany({
@@ -73,12 +82,14 @@ export async function POST(req: NextRequest) {
     const session = await getServerSession(authOptions);
     if (!session || session.user.role !== "VM") return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     const body = await req.json();
+    const category = parseVendorCategory(body.category ?? "VENDOR_OS");
     const name = typeof body.name === "string" ? body.name.trim() : "";
     const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
     const phone = typeof body.phone === "string" ? body.phone.trim() : "";
     const paymentTermsDays = Number(body.paymentTermsDays ?? 30);
     const availablePositionCodes: unknown = body.availablePositionCodes ?? [];
     const validPositionCodes = new Set<string>(VENDOR_POSITIONS.map((position) => position.code));
+    if (!category) return NextResponse.json({ error: "Kategori vendor tidak valid." }, { status: 400 });
     if (!name || !email || !phone) return NextResponse.json({ error: "Nama vendor, email, dan nomor telepon wajib diisi." }, { status: 400 });
     if (!Number.isInteger(paymentTermsDays) || paymentTermsDays < 0 || paymentTermsDays > 365) return NextResponse.json({ error: "TOP harus berupa 0–365 hari." }, { status: 400 });
     if (name.length > 200 || phone.length > 30 || !/^\S+@\S+\.\S+$/.test(email)) {
@@ -99,6 +110,7 @@ export async function POST(req: NextRequest) {
     const vendor = await prisma.vendor.create({
       data: {
         name,
+        category,
         email,
         phone,
         paymentTermsDays,

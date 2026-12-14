@@ -14,6 +14,7 @@ import { FileText, User, Mail, Phone, MapPin, Briefcase, CreditCard, Shield, Ext
 import { cn, formatCurrency, formatDate, getStatusLabel } from "@/lib/utils";
 import { InvoiceManagementPage } from "@/components/dashboard/invoice-management";
 import { getPositionCode, VENDOR_LOCATIONS, VENDOR_POSITIONS, type VendorServicePrice } from "@/lib/vendor-service-pricing";
+import { vendorCategoryLabel, type VendorCategory } from "@/lib/vendor-category";
 
 interface ApiState<T> {
   data: T;
@@ -2410,8 +2411,9 @@ export function VendorEmployeesPage() {
   );
 }
 
-export function VendorManagementPage() {
-  const vendors = useApiData<Vendor[]>("/api/vendor", []);
+export function VendorManagementPage({ category = "VENDOR_OS" }: { category?: VendorCategory }) {
+  const categoryLabel = vendorCategoryLabel(category);
+  const vendors = useApiData<Vendor[]>(`/api/vendor?category=${category}`, []);
   const [selectedVendor, setSelectedVendor] = useState<Vendor | null>(null);
   const [detailVendor, setDetailVendor] = useState<Vendor | null>(null);
   const [showCreateVendor, setShowCreateVendor] = useState(false);
@@ -2471,12 +2473,12 @@ export function VendorManagementPage() {
     setError(null);
     setSaving(true);
     try {
-      await sendJson("/api/vendor", "POST", vendorForm);
+      await sendJson("/api/vendor", "POST", { ...vendorForm, category });
       setVendorForm({ name: "", email: "", phone: "", paymentTermsDays: 30, availablePositionCodes: [] });
       setShowCreateVendor(false);
       vendors.reload();
     } catch (createError) {
-      setError(createError instanceof Error ? createError.message : "Gagal menambahkan Vendor OS.");
+      setError(createError instanceof Error ? createError.message : `Gagal menambahkan ${categoryLabel}.`);
     } finally {
       setSaving(false);
     }
@@ -2529,18 +2531,18 @@ export function VendorManagementPage() {
   return (
     <FeaturePage
       title="Data Vendor"
-      description="Daftar vendor OS dan status kerja sama."
+      description={`Daftar ${categoryLabel} dan status kerja sama.`}
       roles={["VM"]}
     >
       <div className="flex justify-end">
-        <Button onClick={() => { setError(null); setShowCreateVendor(true); }}>+ Tambah Vendor OS</Button>
+        <Button onClick={() => { setError(null); setShowCreateVendor(true); }}>+ Tambah {categoryLabel}</Button>
       </div>
       <Card><CardContent className="overflow-x-auto p-0">
         <FormError error={error} />
         <LoadingError loading={vendors.loading} error={vendors.error} empty={!vendors.data.length} />
         {!vendors.loading && !vendors.error && vendors.data.length > 0 && (
           <div className="hidden md:block">
-          <DataTable headers={["Nama Vendor", "Email", "Telepon", "Jumlah Mitra OS", "Status", "Aksi"]}>
+          <DataTable headers={["Nama Vendor", "Email", "Telepon", "Jumlah Mitra", "Status", "Aksi"]}>
             {vendors.data.map((vendor) => (
               <TableRow key={vendor.id}>
                 <TableCell className="font-medium">{vendor.name}</TableCell>
@@ -2573,7 +2575,7 @@ export function VendorManagementPage() {
               <div className="min-w-0"><p className="truncate font-semibold">{vendor.name}</p><p className="break-all text-sm text-muted-foreground">{vendor.email || "-"}</p><p className="text-sm text-muted-foreground">{vendor.phone || "-"}</p></div>
               <StatusBadge status={vendor.status} />
             </div>
-            <p className="mt-2 text-xs text-muted-foreground">Mitra OS: {vendor._count?.users || 0}</p>
+            <p className="mt-2 text-xs text-muted-foreground">Mitra: {vendor._count?.users || 0}</p>
             <div className="mt-3 flex flex-wrap gap-2">
               <Button size="sm" variant="outline" onClick={() => openVendorDetails(vendor)}>Detail Vendor</Button>
               {vendor.status === "PENDING" && <Button size="sm" className="bg-blue-600 hover:bg-blue-700" disabled={saving} onClick={() => generateVendorCredentials(vendor)}>Generate Kredensial</Button>}
@@ -2583,7 +2585,7 @@ export function VendorManagementPage() {
         </div>
       </CardContent></Card>
       {showCreateVendor && <Dialog open onOpenChange={(open) => { if (!open && !saving) setShowCreateVendor(false); }}>
-        <DialogHeader><DialogTitle>Tambah Vendor OS</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>Tambah {categoryLabel}</DialogTitle></DialogHeader>
         <DialogContent><form onSubmit={createVendor} className="space-y-4">
           <label className="block space-y-1 text-sm">Nama Vendor<RequiredMark /><input className={fieldClass} value={vendorForm.name} onChange={(event) => setVendorForm({ ...vendorForm, name: event.target.value })} required maxLength={200} /></label>
           <label className="block space-y-1 text-sm">Email<RequiredMark /><input className={fieldClass} type="email" value={vendorForm.email} onChange={(event) => setVendorForm({ ...vendorForm, email: event.target.value })} required /></label>
@@ -2624,7 +2626,7 @@ export function VendorManagementPage() {
           <p>Nama rekening: <strong>{detailVendor.bankAccountName || "-"}</strong></p><p>No. rekening: <strong>{detailVendor.bankAccountNumber || "-"}</strong></p>
           <label className="space-y-1">TOP (hari)<input className={fieldClass} type="number" min="0" max="365" step="1" value={detailVendor.paymentTermsDays ?? 30} disabled={saving} onChange={(event) => setDetailVendor({ ...detailVendor, paymentTermsDays: Number(event.target.value) })} /></label>
           {detailVendor.removalReason && <p className="sm:col-span-2">Alasan tidak digunakan: <strong>{detailVendor.removalReason}</strong></p>}
-          {detailVendor.initialPassword && <div className="rounded-md border border-blue-200 bg-blue-50 p-4 sm:col-span-2"><h3 className="mb-2 font-semibold">Kredensial Vendor OS</h3><p>Username: <strong>{detailVendor.initialUsername || detailVendor.email}</strong></p><p>Password awal: <code className="break-all">{detailVendor.initialPassword}</code></p><p className="mt-2 text-xs text-muted-foreground">Kredensial tersedia sampai Vendor mengganti password pertamanya.</p></div>}
+          {detailVendor.initialPassword && <div className="rounded-md border border-blue-200 bg-blue-50 p-4 sm:col-span-2"><h3 className="mb-2 font-semibold">Kredensial Vendor</h3><p>Username: <strong>{detailVendor.initialUsername || detailVendor.email}</strong></p><p>Password awal: <code className="break-all">{detailVendor.initialPassword}</code></p><p className="mt-2 text-xs text-muted-foreground">Kredensial tersedia sampai Vendor mengganti password pertamanya.</p></div>}
           {serviceSettings && <section className="space-y-4 border-t pt-4 sm:col-span-2">
             <div>
               <h3 className="font-semibold">Jabatan yang boleh disediakan vendor</h3>
@@ -3473,7 +3475,9 @@ async function readUploadDataUrl(file: File, label = "File"): Promise<string> {
 
 export function ClaimsPage() { return <InvoiceManagementPage />; }
 
-export function InvoicesPage() { return <InvoiceManagementPage />; }
+export function InvoicesPage({ category = "VENDOR_OS" }: { category?: VendorCategory }) {
+  return <InvoiceManagementPage category={category} />;
+}
 
 export function OSRequestPage() {
   const { data: session } = useSession();

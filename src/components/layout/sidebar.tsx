@@ -2,9 +2,10 @@
 
 import React from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { cn } from "@/lib/utils";
+import { VENDOR_CATEGORIES, vendorCategoryLabel, type VendorCategory } from "@/lib/vendor-category";
 import {
   LayoutDashboard,
   Building2,
@@ -30,11 +31,15 @@ interface SidebarProps {
 
 interface NavItem {
   label: string;
-  href: string;
+  href: string | null;
   icon: React.ReactNode;
 }
 
-function getNavItems(role: string): NavItem[] {
+function isVendorCategory(value: string | null): value is VendorCategory {
+  return VENDOR_CATEGORIES.some((category) => category === value);
+}
+
+function getNavItems(role: string, vendorCategory: VendorCategory = "VENDOR_OS"): NavItem[] {
   const dashboardItem = {
     label: "Dashboard",
     href: `/dashboard/roles/${role.toLowerCase()}`,
@@ -59,6 +64,24 @@ function getNavItems(role: string): NavItem[] {
         { label: "Invoice", href: "/dashboard/invoice", icon: <Receipt size={20} /> },
       ];
     case "VM":
+      if (vendorCategory === "VENDOR_3PL" || vendorCategory === "VENDOR_TRUCKING_FTL") {
+        return [
+          dashboardItem,
+          { label: "Data Vendor", href: "/dashboard/vendor", icon: <Building2 size={20} /> },
+          { label: "Daftar Keluhan", href: null, icon: <FileText size={20} /> },
+          { label: "Daftar Invoice", href: "/dashboard/invoice", icon: <Receipt size={20} /> },
+          { label: "Daftar Perjalanan Aktif dan Nonaktif", href: null, icon: <History size={20} /> },
+        ];
+      }
+      if (vendorCategory === "VENDOR_TRUCKING_DEDICATED") {
+        return [
+          dashboardItem,
+          { label: "Data Vendor", href: "/dashboard/vendor", icon: <Building2 size={20} /> },
+          { label: "Request Kebutuhan Kendaraan", href: null, icon: <FileText size={20} /> },
+          { label: "Daftar Keluhan", href: null, icon: <FileText size={20} /> },
+          { label: "Daftar Invoice", href: "/dashboard/invoice", icon: <Receipt size={20} /> },
+        ];
+      }
       return [
         dashboardItem,
         { label: "Data Vendor", href: "/dashboard/vendor", icon: <Building2 size={20} /> },
@@ -106,11 +129,16 @@ function getRoleLabel(role: string): string {
 
 export default function Sidebar({ role, userName, vendorName }: SidebarProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const [notificationCounts, setNotificationCounts] = React.useState<Record<string, number>>({});
-  const [vendorCategory, setVendorCategory] = React.useState("VENDOR_OS");
-  const navItems = getNavItems(role);
-  const visibleNavItems = role === "VM" && vendorCategory !== "VENDOR_OS" ? [] : navItems;
+  const [vendorCategory, setVendorCategory] = React.useState<VendorCategory>("VENDOR_OS");
+  const navItems = getNavItems(role, vendorCategory);
+
+  React.useEffect(() => {
+    const savedCategory = window.sessionStorage.getItem("vm-vendor-category");
+    if (isVendorCategory(savedCategory)) setVendorCategory(savedCategory);
+  }, []);
 
   React.useEffect(() => {
     let active = true;
@@ -186,35 +214,59 @@ export default function Sidebar({ role, userName, vendorName }: SidebarProps) {
                 aria-label="Pilih kategori vendor"
                 className="w-full rounded-md border border-input bg-background px-2 py-2 text-sm font-normal text-foreground"
                 value={vendorCategory}
-                onChange={(event) => setVendorCategory(event.target.value)}
+                onChange={(event) => {
+                  if (isVendorCategory(event.target.value)) {
+                    setVendorCategory(event.target.value);
+                    window.sessionStorage.setItem("vm-vendor-category", event.target.value);
+                    if (pathname === "/dashboard/vendor" || pathname === "/dashboard/invoice") {
+                      router.replace(`${pathname}?category=${event.target.value}`);
+                    }
+                  }
+                }}
               >
-                <option value="VENDOR_OS">Vendor OS</option>
-                <option value="VENDOR_3PL">Vendor 3PL</option>
-                <option value="VENDOR_TRUCKING_FTL">Vendor Trucking FTL</option>
-                <option value="VENDOR_TRUCKING_DEDICATED">Vendor Trucking Dedicated</option>
+                {VENDOR_CATEGORIES.map((category) => (
+                  <option key={category} value={category}>{vendorCategoryLabel(category)}</option>
+                ))}
               </select>
             </label>
           )}
-          {visibleNavItems.map((item) => (
-            <div key={item.href}>
-              <Link
-                href={item.href}
-                onClick={() => setMobileOpen(false)}
-                className={cn(
-                  "flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-colors",
-                  pathname === item.href ? "bg-primary text-white" : "text-gray-700 hover:bg-muted"
-                )}
-              >
-                {item.icon}
-                <span className="flex-1">{item.label}</span>
-                {(notificationCounts[item.href] || 0) > 0 && (
-                  <span aria-label={`${notificationCounts[item.href]} aksi atau pemberitahuan`} className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1.5 text-[11px] font-bold leading-none text-white">
-                    {notificationCounts[item.href]}
-                  </span>
-                )}
-              </Link>
-            </div>
-          ))}
+          {navItems.map((item) => {
+            if (!item.href) {
+              return (
+                <div key={item.label}
+                  aria-disabled="true"
+                  title="Menu belum tersedia"
+                  className="flex cursor-not-allowed items-center gap-3 px-3 py-2.5 text-sm font-medium text-muted-foreground"
+                >
+                  {item.icon}
+                  <span className="flex-1">{item.label}</span>
+                </div>
+              );
+            }
+            const href = role === "VM" && ["/dashboard/vendor", "/dashboard/invoice"].includes(item.href)
+              ? `${item.href}?category=${vendorCategory}`
+              : item.href;
+            return (
+              <div key={item.label}>
+                <Link
+                  href={href}
+                  onClick={() => setMobileOpen(false)}
+                  className={cn(
+                    "flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-colors",
+                    pathname === item.href ? "bg-primary text-white" : "text-gray-700 hover:bg-muted"
+                  )}
+                >
+                  {item.icon}
+                  <span className="flex-1">{item.label}</span>
+                  {(notificationCounts[item.href] || 0) > 0 && (
+                    <span aria-label={`${notificationCounts[item.href]} aksi atau pemberitahuan`} className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1.5 text-[11px] font-bold leading-none text-white">
+                      {notificationCounts[item.href]}
+                    </span>
+                  )}
+                </Link>
+              </div>
+            );
+          })}
         </nav>
 
         {/* Account Actions & Logout */}

@@ -4,6 +4,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getPositionCode, parseVendorServicePricing } from "@/lib/vendor-service-pricing";
 import { getFakturPajakDeadline } from "@/lib/invoice";
+import { parseVendorCategory } from "@/lib/vendor-category";
 
 const DAY_RATE = 100_000;
 const parseMonth = (value: unknown) => {
@@ -13,14 +14,21 @@ const parseMonth = (value: unknown) => {
   return { start: new Date(`${value}-01T00:00:00+07:00`), end: new Date(new Date(`${nextMonth}-01T00:00:00+07:00`).getTime() - 1) };
 };
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
     if (!session || !["VM", "VENDOR", "FINANCE"].includes(session.user.role)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const categoryParam = new URL(req.url).searchParams.get("category");
+    const vendorCategory = parseVendorCategory(categoryParam);
+    if (session.user.role === "VM" && categoryParam !== null && !vendorCategory) {
+      return NextResponse.json({ error: "Kategori vendor tidak valid." }, { status: 400 });
+    }
     const invoices = await prisma.invoice.findMany({
       where: session.user.role === "VENDOR"
         ? { vendorId: session.user.vendorId || "__none__", status: { in: ["PUBLISHED", "PAID"] } }
-        : { status: { not: "CANCELLED" } },
+        : session.user.role === "VM"
+          ? { status: { not: "CANCELLED" }, vendor: { category: vendorCategory || "VENDOR_OS" } }
+          : { status: { not: "CANCELLED" } },
       include: { vendor: { select: { id: true, name: true, paymentTermsDays: true } }, claims: { select: { id: true, bulan: true, jenisClaim: true, nominal: true, catatan: true, createdAt: true } } },
       orderBy: { createdAt: "desc" },
     });

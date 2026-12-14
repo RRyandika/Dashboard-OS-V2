@@ -6,6 +6,7 @@ import DashboardLayout from "@/components/layout/dashboard-layout";
 import { Button } from "@/components/ui/button";
 import { DocumentFileInput } from "@/components/ui/document-file-input";
 import { formatCurrency } from "@/lib/utils";
+import type { VendorCategory } from "@/lib/vendor-category";
 
 type Vendor = { id: string; name: string; managementFeeRate: number; paymentTermsDays?: number };
 type Claim = { id: string; jenisClaim: string; nominal: number; catatan?: string | null; createdAt: string };
@@ -49,7 +50,7 @@ const invoiceTotal = (invoice: Invoice) => invoice.status === "DRAFT"
   ? Math.max(0, invoice.biayaVendor + invoiceFee(invoice) + invoicePpn(invoice) - invoicePph(invoice) - claimTotal(invoice))
   : invoice.totalTagihan;
 
-export function InvoiceManagementPage() {
+export function InvoiceManagementPage({ category }: { category?: VendorCategory } = {}) {
   const { data: session } = useSession();
   const isFinance = session?.user.role === "FINANCE";
   const [invoices, setInvoices] = useState<Invoice[]>([]);
@@ -60,6 +61,7 @@ export function InvoiceManagementPage() {
   const [paymentId, setPaymentId] = useState<string | null>(null);
   const [fakturPajakId, setFakturPajakId] = useState<string | null>(null);
   const [invoiceToPrint, setInvoiceToPrint] = useState<Invoice | null>(null);
+  const invoiceUrl = category ? `/api/invoice?category=${category}` : "/api/invoice";
 
   useEffect(() => {
     if (!invoiceToPrint) return;
@@ -75,10 +77,10 @@ export function InvoiceManagementPage() {
   }, [invoiceToPrint]);
 
   async function reload() {
-    try { const data = await request("/api/invoice"); setInvoices(data); setSelected((current) => current ? data.find((item: Invoice) => item.id === current.id) || current : null); }
+    try { const data = await request(invoiceUrl); setInvoices(data); setSelected((current) => current ? data.find((item: Invoice) => item.id === current.id) || current : null); }
     catch (err) { setError(err instanceof Error ? err.message : "Gagal memuat invoice."); }
   }
-  useEffect(() => { void reload(); if (isFinance) void request("/api/vendor").then(setVendors).catch(() => undefined); }, [isFinance]);
+  useEffect(() => { void reload(); if (isFinance) void request("/api/vendor").then(setVendors).catch(() => undefined); }, [isFinance, invoiceUrl]);
 
   async function generate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setError(""); setBusy(true);
