@@ -108,7 +108,9 @@ export default function Sidebar({ role, userName, vendorName }: SidebarProps) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const [notificationCounts, setNotificationCounts] = React.useState<Record<string, number>>({});
+  const [vendorCategory, setVendorCategory] = React.useState("VENDOR_OS");
   const navItems = getNavItems(role);
+  const visibleNavItems = role === "VM" && vendorCategory !== "VENDOR_OS" ? [] : navItems;
 
   React.useEffect(() => {
     let active = true;
@@ -177,7 +179,23 @@ export default function Sidebar({ role, userName, vendorName }: SidebarProps) {
 
         {/* Navigation */}
         <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-          {navItems.map((item) => (
+          {role === "VM" && (
+            <label className="mb-3 block space-y-1 px-3 text-xs font-medium text-gray-700">
+              <span>Kategori Vendor</span>
+              <select
+                aria-label="Pilih kategori vendor"
+                className="w-full rounded-md border border-input bg-background px-2 py-2 text-sm font-normal text-foreground"
+                value={vendorCategory}
+                onChange={(event) => setVendorCategory(event.target.value)}
+              >
+                <option value="VENDOR_OS">Vendor OS</option>
+                <option value="VENDOR_3PL">Vendor 3PL</option>
+                <option value="VENDOR_TRUCKING_FTL">Vendor Trucking FTL</option>
+                <option value="VENDOR_TRUCKING_DEDICATED">Vendor Trucking Dedicated</option>
+              </select>
+            </label>
+          )}
+          {visibleNavItems.map((item) => (
             <div key={item.href}>
               <Link
                 href={item.href}
