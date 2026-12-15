@@ -18,13 +18,13 @@ export async function GET(req: NextRequest) {
 
     const categoryParam = new URL(req.url).searchParams.get("category");
     const vendorCategory = parseVendorCategory(categoryParam);
-    if (session.user.role === "VM" && categoryParam !== null && !vendorCategory) {
+    if ((session.user.role === "VM" || session.user.role === "FINANCE") && categoryParam !== null && !vendorCategory) {
       return NextResponse.json({ error: "Kategori vendor tidak valid." }, { status: 400 });
     }
 
     const where = session.user.role === "VENDOR"
       ? session.user.vendorId ? { id: session.user.vendorId } : { id: "__missing_vendor__" }
-      : session.user.role === "VM"
+      : session.user.role === "VM" || session.user.role === "FINANCE"
         ? { category: vendorCategory || "VENDOR_OS" }
         : {};
 

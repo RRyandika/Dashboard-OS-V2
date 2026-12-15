@@ -4566,9 +4566,13 @@ interface PulledDataRow {
   id: string;
   primaryCategory: string;
   fleetCategory: string;
+  fleetType: string;
+  plateNumber: string;
   title: string;
   description: string;
   date: string;
+  evidenceName: string;
+  evidenceUrl: string;
   status: string;
   createdAt: string;
 }
@@ -4589,10 +4593,15 @@ function PulledDataPage({
   const [vendorCategory, setVendorCategory] = useState<VendorCategory>("VENDOR_OS");
   const [primaryCategory, setPrimaryCategory] = useState("");
   const [fleetCategory, setFleetCategory] = useState("");
+  const [fleetType, setFleetType] = useState("");
+  const [plateNumber, setPlateNumber] = useState("");
   const [titleValue, setTitleValue] = useState("");
   const [detail, setDetail] = useState("");
   const [date, setDate] = useState("");
+  const [evidenceName, setEvidenceName] = useState("");
+  const [evidenceUrl, setEvidenceUrl] = useState("");
   const [status, setStatus] = useState(mode === "trip" ? "Aktif" : "Baru");
+  const [error, setError] = useState("");
 
   useEffect(() => {
     const storedCategory = window.sessionStorage.getItem("vm-vendor-category");
@@ -4615,24 +4624,58 @@ function PulledDataPage({
     setOpen(false);
     setPrimaryCategory("");
     setFleetCategory("");
+    setFleetType("");
+    setPlateNumber("");
     setTitleValue("");
     setDetail("");
     setDate("");
+    setEvidenceName("");
+    setEvidenceUrl("");
     setStatus(mode === "trip" ? "Aktif" : "Baru");
+  }
+
+  async function setEvidenceFile(file: File | null) {
+    if (!file) {
+      setEvidenceName("");
+      setEvidenceUrl("");
+      return;
+    }
+    if (!["application/pdf", "image/jpeg", "image/png"].includes(file.type) || file.size > 5 * 1024 * 1024) {
+      setEvidenceName("");
+      setEvidenceUrl("");
+      setError("Bukti harus PDF/JPG/PNG maksimal 5 MB.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      setEvidenceName(file.name);
+      setEvidenceUrl(String(reader.result));
+      setError("");
+    };
+    reader.onerror = () => setError("Bukti gagal dibaca.");
+    reader.readAsDataURL(file);
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!titleValue.trim()) return;
     if ((mode === "complaint" || mode === "vehicle-request") && (!primaryCategory || !fleetCategory)) return;
+    if (mode === "complaint" && (!fleetType || !plateNumber.trim() || !evidenceUrl)) {
+      setError("Tipe armada, nomor polisi, dan bukti wajib diisi.");
+      return;
+    }
 
     const nextRow: PulledDataRow = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       primaryCategory: mode === "trip" ? status : primaryCategory,
       fleetCategory,
+      fleetType,
+      plateNumber: plateNumber.trim(),
       title: titleValue.trim(),
       description: detail.trim(),
       date,
+      evidenceName,
+      evidenceUrl,
       status,
       createdAt: new Date().toISOString(),
     };
@@ -4654,6 +4697,7 @@ function PulledDataPage({
     primaryCategory === "Kecelakaan"
       ? ["Armada Vendor", "Armada Inhouse (Driver)"]
       : ["Armada Vendor", "Armada Inhouse"];
+  const fleetTypes = ["BV", "CDE", "CDD", "CDDL", "Fuso", "Wingbox"];
 
   return (
     <FeaturePage title={title} description={description} roles={["VM"]}>
@@ -4666,15 +4710,38 @@ function PulledDataPage({
           {!rows.length ? (
             <p className="p-6 text-sm text-muted-foreground">Belum ada data. Gunakan tombol &quot;Tarik Data&quot; untuk menambahkan data.</p>
           ) : (
-            <DataTable headers={["Tanggal", "Kategori", "Armada", "Judul", "Keterangan", "Status"]}>
+            <DataTable headers={mode === "complaint"
+              ? ["Tanggal", "Jenis Keluhan", "Pilihan Armada", "Tipe Armada", "Nopol", "Judul Keluhan", "Keterangan", "Bukti", "Status"]
+              : ["Tanggal", "Kategori", "Armada", "Judul", "Keterangan", "Status"]}>
               {rows.map((row) => (
                 <TableRow key={row.id}>
                   <TableCell>{row.date ? new Date(`${row.date}T00:00:00`).toLocaleDateString("id-ID") : "-"}</TableCell>
-                  <TableCell>{row.primaryCategory || "-"}</TableCell>
-                  <TableCell>{row.fleetCategory || "-"}</TableCell>
-                  <TableCell className="font-medium">{row.title}</TableCell>
-                  <TableCell className="max-w-xs whitespace-pre-wrap">{row.description || "-"}</TableCell>
-                  <TableCell><StatusBadge status={row.status} /></TableCell>
+                  {mode === "complaint" ? (
+                    <>
+                      <TableCell>{row.primaryCategory || "-"}</TableCell>
+                      <TableCell>{row.fleetCategory || "-"}</TableCell>
+                      <TableCell>{row.fleetType || "-"}</TableCell>
+                      <TableCell>{row.plateNumber || "-"}</TableCell>
+                      <TableCell className="font-medium">{row.title}</TableCell>
+                      <TableCell className="max-w-xs whitespace-pre-wrap">{row.description || "-"}</TableCell>
+                      <TableCell>
+                        {row.evidenceUrl ? (
+                          <a href={row.evidenceUrl} target="_blank" rel="noreferrer" className="text-primary underline">
+                            {row.evidenceName || "Lihat bukti"}
+                          </a>
+                        ) : "-"}
+                      </TableCell>
+                      <TableCell><StatusBadge status={row.status} /></TableCell>
+                    </>
+                  ) : (
+                    <>
+                      <TableCell>{row.primaryCategory || "-"}</TableCell>
+                      <TableCell>{row.fleetCategory || "-"}</TableCell>
+                      <TableCell className="font-medium">{row.title}</TableCell>
+                      <TableCell className="max-w-xs whitespace-pre-wrap">{row.description || "-"}</TableCell>
+                      <TableCell><StatusBadge status={row.status} /></TableCell>
+                    </>
+                  )}
                 </TableRow>
               ))}
             </DataTable>
@@ -4719,6 +4786,32 @@ function PulledDataPage({
                     </select>
                   </label>
                 )}
+                {fleetCategory && (
+                  <label className="block space-y-1 text-sm font-medium">
+                    Tipe Armada
+                    <select
+                      className={fieldClass}
+                      required
+                      value={fleetType}
+                      onChange={(event) => setFleetType(event.target.value)}
+                    >
+                      <option value="">Pilih tipe armada</option>
+                      {fleetTypes.map((option) => <option key={option} value={option}>{option}</option>)}
+                    </select>
+                  </label>
+                )}
+                {fleetCategory && (
+                  <label className="block space-y-1 text-sm font-medium">
+                    Nopol
+                    <input
+                      className={fieldClass}
+                      required
+                      value={plateNumber}
+                      onChange={(event) => setPlateNumber(event.target.value.toUpperCase())}
+                      placeholder="Contoh: B 1234 ABC"
+                    />
+                  </label>
+                )}
               </>
             )}
 
@@ -4752,31 +4845,56 @@ function PulledDataPage({
               </label>
             )}
 
-            <label className="block space-y-1 text-sm font-medium sm:col-span-2">
-              Judul / Nomor Data
-              <input className={fieldClass} required value={titleValue} onChange={(event) => setTitleValue(event.target.value)} placeholder="Contoh: Keluhan kendaraan B 1234 ABC" />
-            </label>
-
-            <label className="block space-y-1 text-sm font-medium">
-              Tanggal
-              <input className={fieldClass} type="date" value={date} onChange={(event) => setDate(event.target.value)} />
-            </label>
-
-            {mode !== "trip" && (
-              <label className="block space-y-1 text-sm font-medium">
-                Status
-                <select className={fieldClass} value={status} onChange={(event) => setStatus(event.target.value)}>
-                  <option value="Baru">Baru</option>
-                  <option value="Diproses">Diproses</option>
-                  <option value="Selesai">Selesai</option>
-                </select>
-              </label>
+            {mode === "complaint" ? (
+              <>
+                <label className="block space-y-1 text-sm font-medium">
+                  Tanggal
+                  <input className={fieldClass} type="date" required value={date} onChange={(event) => setDate(event.target.value)} />
+                </label>
+                <label className="block space-y-1 text-sm font-medium">
+                  Judul Keluhan
+                  <input className={fieldClass} required value={titleValue} onChange={(event) => setTitleValue(event.target.value)} placeholder="Contoh: Delay pengiriman kendaraan" />
+                </label>
+                <label className="block space-y-1 text-sm font-medium sm:col-span-2">
+                  Keterangan
+                  <textarea className={fieldClass} rows={4} required value={detail} onChange={(event) => setDetail(event.target.value)} placeholder="Tuliskan kronologi atau detail keluhan..." />
+                </label>
+                <div className="sm:col-span-2">
+                  {error && <p role="alert" className="mb-3 text-sm text-red-600">{error}</p>}
+                  <DocumentFileInput
+                    name="complaintEvidence"
+                    label="Bukti"
+                    required
+                    onFileChange={(file) => void setEvidenceFile(file)}
+                  />
+                </div>
+              </>
+            ) : (
+              <>
+                <label className="block space-y-1 text-sm font-medium sm:col-span-2">
+                  Judul / Nomor Data
+                  <input className={fieldClass} required value={titleValue} onChange={(event) => setTitleValue(event.target.value)} placeholder="Contoh: Perjalanan aktif B 1234 ABC" />
+                </label>
+                <label className="block space-y-1 text-sm font-medium">
+                  Tanggal
+                  <input className={fieldClass} type="date" value={date} onChange={(event) => setDate(event.target.value)} />
+                </label>
+                {mode !== "trip" && (
+                  <label className="block space-y-1 text-sm font-medium">
+                    Status
+                    <select className={fieldClass} value={status} onChange={(event) => setStatus(event.target.value)}>
+                      <option value="Baru">Baru</option>
+                      <option value="Diproses">Diproses</option>
+                      <option value="Selesai">Selesai</option>
+                    </select>
+                  </label>
+                )}
+                <label className="block space-y-1 text-sm font-medium sm:col-span-2">
+                  Keterangan
+                  <textarea className={fieldClass} rows={4} value={detail} onChange={(event) => setDetail(event.target.value)} placeholder="Tambahkan keterangan data..." />
+                </label>
+              </>
             )}
-
-            <label className="block space-y-1 text-sm font-medium sm:col-span-2">
-              Keterangan
-              <textarea className={fieldClass} rows={4} value={detail} onChange={(event) => setDetail(event.target.value)} placeholder="Tambahkan keterangan data..." />
-            </label>
           </form>
         </DialogContent>
         <DialogFooter>

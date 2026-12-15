@@ -29,7 +29,7 @@ export async function GET(req: NextRequest) {
         : session.user.role === "VM"
           ? { status: { not: "CANCELLED" }, vendor: { category: vendorCategory || "VENDOR_OS" } }
           : { status: { not: "CANCELLED" } },
-      include: { vendor: { select: { id: true, name: true, paymentTermsDays: true } }, claims: { select: { id: true, bulan: true, jenisClaim: true, nominal: true, catatan: true, createdAt: true } } },
+      include: { vendor: { select: { id: true, name: true, category: true, paymentTermsDays: true } }, claims: { select: { id: true, bulan: true, jenisClaim: true, nominal: true, catatan: true, createdAt: true } } },
       orderBy: { createdAt: "desc" },
     });
     return NextResponse.json(invoices.map((invoice) => {
@@ -91,11 +91,15 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(updated);
     }
 
+    const category = parseVendorCategory(body.category);
     const month = parseMonth(body.bulan);
-    if (typeof body.vendorId !== "string" || !month) return NextResponse.json({ error: "Vendor dan bulan invoice tidak valid." }, { status: 400 });
+    if (!category || typeof body.vendorId !== "string" || !month) return NextResponse.json({ error: "Kategori vendor, vendor, dan bulan invoice tidak valid." }, { status: 400 });
     const start = month.start;
     const end = month.end;
-    const vendor = await prisma.vendor.findFirst({ where: { id: body.vendorId, status: "ACTIVE" }, select: { id: true, managementFeeRate: true, servicePricing: true } });
+    const vendor = await prisma.vendor.findFirst({
+      where: { id: body.vendorId, status: "ACTIVE", category },
+      select: { id: true, managementFeeRate: true, servicePricing: true },
+    });
     if (!vendor) return NextResponse.json({ error: "Vendor tidak ditemukan atau tidak aktif." }, { status: 400 });
     const monthKey = String(body.bulan);
     const servicePricing = parseVendorServicePricing(vendor.servicePricing);

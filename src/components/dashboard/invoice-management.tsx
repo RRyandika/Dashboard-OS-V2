@@ -6,9 +6,9 @@ import DashboardLayout from "@/components/layout/dashboard-layout";
 import { Button } from "@/components/ui/button";
 import { DocumentFileInput } from "@/components/ui/document-file-input";
 import { formatCurrency } from "@/lib/utils";
-import type { VendorCategory } from "@/lib/vendor-category";
+import { VENDOR_CATEGORIES, vendorCategoryLabel, type VendorCategory } from "@/lib/vendor-category";
 
-type Vendor = { id: string; name: string; managementFeeRate: number; paymentTermsDays?: number };
+type Vendor = { id: string; name: string; category?: VendorCategory; managementFeeRate: number; paymentTermsDays?: number };
 type Claim = { id: string; jenisClaim: string; nominal: number; catatan?: string | null; createdAt: string };
 type Worker = { nama: string; idMitra: string; hub: string; role: string; hariHadir: number; hariTidakHadir: number | null; tarif: number; totalBiaya: number; managementFeeRate?: number; managementFee?: number };
 type Hub = { nama: string; jumlahMitra: number; totalHariKerja: number; biayaVendor: number };
@@ -61,6 +61,9 @@ export function InvoiceManagementPage({ category }: { category?: VendorCategory 
   const [paymentId, setPaymentId] = useState<string | null>(null);
   const [fakturPajakId, setFakturPajakId] = useState<string | null>(null);
   const [invoiceToPrint, setInvoiceToPrint] = useState<Invoice | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState<VendorCategory | "">("");
+  const [selectedVendorId, setSelectedVendorId] = useState("");
+  const [selectedMonth, setSelectedMonth] = useState("");
   const invoiceUrl = category ? `/api/invoice?category=${category}` : "/api/invoice";
 
   useEffect(() => {
@@ -80,13 +83,26 @@ export function InvoiceManagementPage({ category }: { category?: VendorCategory 
     try { const data = await request(invoiceUrl); setInvoices(data); setSelected((current) => current ? data.find((item: Invoice) => item.id === current.id) || current : null); }
     catch (err) { setError(err instanceof Error ? err.message : "Gagal memuat invoice."); }
   }
-  useEffect(() => { void reload(); if (isFinance) void request("/api/vendor").then(setVendors).catch(() => undefined); }, [isFinance, invoiceUrl]);
+  useEffect(() => { void reload(); }, [isFinance, invoiceUrl]);
+
+  useEffect(() => {
+    if (!isFinance) return;
+    setSelectedVendorId("");
+    setVendors([]);
+    if (!selectedCategory) return;
+    void request(`/api/vendor?category=${selectedCategory}`)
+      .then(setVendors)
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : "Gagal memuat vendor."));
+  }, [isFinance, selectedCategory]);
 
   async function generate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setError(""); setBusy(true);
     if (!window.confirm("Apakah masih ada absensi yang belum tercatat?")) { setBusy(false); return; }
-    const formElement = event.currentTarget; const form = new FormData(formElement);
-    try { await request("/api/invoice", "POST", { vendorId: form.get("vendorId"), bulan: form.get("bulan") }); await reload(); formElement.reset(); }
+    try {
+      await request("/api/invoice", "POST", { category: selectedCategory, vendorId: selectedVendorId, bulan: selectedMonth });
+      await reload();
+      setSelectedMonth("");
+    }
     catch (err) { setError(err instanceof Error ? err.message : "Gagal membuat draft invoice."); }
     finally { setBusy(false); }
   }
@@ -168,19 +184,56 @@ export function InvoiceManagementPage({ category }: { category?: VendorCategory 
     <div className="space-y-5 p-4 md:p-6">
       <div><h1 className="text-2xl font-bold">Invoice</h1><p className="text-sm text-muted-foreground">{isFinance ? "Buat dan kelola invoice serta klaim." : session?.user.role === "VM" ? "Pantau invoice dan klaim, termasuk invoice berstatus draft." : "Invoice dan rincian pembayaran untuk vendor Anda."}</p></div>
       {error && <p role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-      {isFinance && <form onSubmit={generate} className="grid gap-3 rounded-xl border bg-card p-4 md:grid-cols-3 md:items-end">
-        <label className="text-sm">Vendor<select name="vendorId" required className="mt-1 w-full rounded-md border bg-background p-2"><option value="">Pilih vendor</option>{vendors.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}</select></label>
-        <label className="text-sm">Bulan invoice<input name="bulan" type="month" required className="mt-1 w-full rounded-md border bg-background p-2" /></label>
-        <Button disabled={busy}>Generate Draft Invoice</Button>
+      {isFinance && <form onSubmit={generate} className="grid gap-3 rounded-xl border bg-card p-4 md:grid-cols-4 md:items-end">
+        <label className="text-sm">Kategori Vendor
+          <select
+            name="category"
+            required
+            value={selectedCategory}
+            onChange={(event) => setSelectedCategory(event.target.value as VendorCategory | "")}
+            className="mt-1 w-full rounded-md border bg-background p-2"
+          >
+            <option value="">Pilih kategori vendor</option>
+            {VENDOR_CATEGORIES.map((category) => (
+              <option key={category} value={category}>{vendorCategoryLabel(category)}</option>
+            ))}
+          </select>
+        </label>
+        <label className="text-sm">Nama Vendor
+          <select
+            name="vendorId"
+            required
+            disabled={!selectedCategory}
+            value={selectedVendorId}
+            onChange={(event) => setSelectedVendorId(event.target.value)}
+            className="mt-1 w-full rounded-md border bg-background p-2 disabled:bg-muted"
+          >
+            <option value="">Pilih vendor</option>
+            {vendors.map((vendor) => (
+              <option key={vendor.id} value={vendor.id}>{vendor.name}</option>
+            ))}
+          </select>
+        </label>
+        <label className="text-sm">Bulan invoice
+          <input
+            name="bulan"
+            type="month"
+            required
+            value={selectedMonth}
+            onChange={(event) => setSelectedMonth(event.target.value)}
+            className="mt-1 w-full rounded-md border bg-background p-2"
+          />
+        </label>
+        <Button disabled={busy || !selectedCategory || !selectedVendorId || !selectedMonth}>Generate Draft Invoice</Button>
       </form>}
       <div className="overflow-x-auto rounded-xl border bg-card">
-        <table className="w-full min-w-[1000px] text-left text-sm"><thead className="bg-muted/50"><tr>{["No. Transaksi", "Vendor", "Periode", "Hub", "Mitra", "Hari Hadir", "Biaya Vendor", "Klaim", "PPN", "PPh", "Total Tagihan", "Invoice", "Pembayaran", "Tanggal Bayar", "Faktur Pajak", "Aksi"].map(h => <th key={h} className="p-3 font-medium">{h}</th>)}</tr></thead>
+        <table className="w-full min-w-[1000px] text-left text-sm"><thead className="bg-muted/50"><tr>{["No. Transaksi", "Kategori", "Vendor", "Periode", "Hub", "Mitra", "Hari Hadir", "Biaya Vendor", "Klaim", "PPN", "PPh", "Total Tagihan", "Invoice", "Pembayaran", "Tanggal Bayar", "Faktur Pajak", "Aksi"].map(h => <th key={h} className="p-3 font-medium">{h}</th>)}</tr></thead>
           <tbody>{invoices.map(invoice => {
             const isLateTaxInvoice = Boolean(invoice.fakturPajakUploadedAt && invoice.fakturPajakDeadlineAt && new Date(invoice.fakturPajakUploadedAt) > new Date(invoice.fakturPajakDeadlineAt));
             const isOverdueTaxInvoice = Boolean(!invoice.fakturPajakNama && invoice.fakturPajakDeadlineAt && Date.now() > new Date(invoice.fakturPajakDeadlineAt).getTime());
-            return <tr key={invoice.id} className="border-t"><td className="p-3 font-mono">{invoice.nomorInvoice}</td><td className="p-3">{invoice.vendor?.name}</td><td className="p-3">{dateLabel(invoice.periodeMulai)} – {dateLabel(invoice.periodeAkhir)}</td><td className="p-3">{invoice.details?.hubs.length ?? "-"}</td><td className="p-3">{invoice.details?.mitra.length ?? "-"}</td><td className="p-3">{invoice.details?.mitra.reduce((s, m) => s + m.hariHadir, 0) ?? "-"}</td><td className="p-3">{formatCurrency(invoice.biayaVendor)}</td><td className="p-3">{formatCurrency(claimTotal(invoice))}</td><td className="p-3">{formatCurrency(invoicePpn(invoice))}</td><td className="p-3">{formatCurrency(invoicePph(invoice))}</td><td className="p-3 font-semibold">{formatCurrency(invoiceTotal(invoice))}</td><td className="p-3">{invoice.status}</td><td className="p-3">{invoice.statusPembayaran === "PAID" ? "Paid" : invoice.status === "PUBLISHED" ? "Unpaid" : "-"}</td><td className="p-3">{dateLabel(invoice.tanggalPembayaran)}</td><td className="p-3"><div className="min-w-52 space-y-1">{invoice.fakturPajakNama ? <><a className="text-primary underline" href={`/api/invoice/${invoice.id}?type=faktur-pajak`} target="_blank" rel="noreferrer">{invoice.fakturPajakNama}</a><p className={`text-xs ${isLateTaxInvoice ? "text-destructive" : "text-muted-foreground"}`}>Diunggah {dateTimeLabel(invoice.fakturPajakUploadedAt)}{isLateTaxInvoice ? " · Terlambat" : " · Tepat waktu"}</p></> : <><p className="text-xs">{isOverdueTaxInvoice ? "Terlambat — belum diunggah" : invoice.fakturPajakDeadlineAt ? "Belum diunggah" : "Tersedia setelah invoice dipublikasikan"}</p>{invoice.fakturPajakDeadlineAt && <p className="text-xs text-muted-foreground">Batas: {dateTimeLabel(invoice.fakturPajakDeadlineAt)}</p>}</>}</div></td><td className="p-3"><div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => setSelected(invoice)}>Detail</Button>{session?.user.role === "VENDOR" && invoice.status === "PUBLISHED" && invoice.statusPembayaran !== "PAID" && <Button size="sm" variant="outline" disabled={busy} onClick={() => setFakturPajakId(invoice.id)}>{invoice.fakturPajakNama ? "Ganti Faktur" : "Unggah Faktur"}</Button>}{isFinance && invoice.status === "DRAFT" && <><Button size="sm" disabled={busy} onClick={() => void publish(invoice)}>Publish</Button><Button size="sm" variant="outline" disabled={busy} onClick={() => void deleteDraft(invoice)}>Hapus Draft</Button></>}{isFinance && invoice.status === "PUBLISHED" && invoice.statusPembayaran !== "PAID" && <><Button size="sm" disabled={busy || !invoice.fakturPajakNama} title={invoice.fakturPajakNama ? undefined : "Menunggu vendor mengunggah faktur pajak."} onClick={() => setPaymentId(invoice.id)}>{invoice.fakturPajakNama ? "Konfirmasi Pembayaran" : "Menunggu Faktur Pajak"}</Button><Button size="sm" variant="outline" disabled={busy} onClick={() => void cancel(invoice)}>Batalkan</Button></>}{invoice.statusPembayaran === "PAID" && <a className="rounded border px-2 py-1 text-xs" href={`/api/invoice/${invoice.id}?type=transfer`} target="_blank">Bukti Transfer</a>}<Button size="sm" variant="outline" onClick={() => setInvoiceToPrint(invoice)}>Cetak</Button></div></td></tr>;
+            return <tr key={invoice.id} className="border-t"><td className="p-3 font-mono">{invoice.nomorInvoice}</td><td className="p-3">{invoice.vendor?.category ? vendorCategoryLabel(invoice.vendor.category) : "-"}</td><td className="p-3">{invoice.vendor?.name}</td><td className="p-3">{dateLabel(invoice.periodeMulai)} – {dateLabel(invoice.periodeAkhir)}</td><td className="p-3">{invoice.details?.hubs.length ?? "-"}</td><td className="p-3">{invoice.details?.mitra.length ?? "-"}</td><td className="p-3">{invoice.details?.mitra.reduce((s, m) => s + m.hariHadir, 0) ?? "-"}</td><td className="p-3">{formatCurrency(invoice.biayaVendor)}</td><td className="p-3">{formatCurrency(claimTotal(invoice))}</td><td className="p-3">{formatCurrency(invoicePpn(invoice))}</td><td className="p-3">{formatCurrency(invoicePph(invoice))}</td><td className="p-3 font-semibold">{formatCurrency(invoiceTotal(invoice))}</td><td className="p-3">{invoice.status}</td><td className="p-3">{invoice.statusPembayaran === "PAID" ? "Paid" : invoice.status === "PUBLISHED" ? "Unpaid" : "-"}</td><td className="p-3">{dateLabel(invoice.tanggalPembayaran)}</td><td className="p-3"><div className="min-w-52 space-y-1">{invoice.fakturPajakNama ? <><a className="text-primary underline" href={`/api/invoice/${invoice.id}?type=faktur-pajak`} target="_blank" rel="noreferrer">{invoice.fakturPajakNama}</a><p className={`text-xs ${isLateTaxInvoice ? "text-destructive" : "text-muted-foreground"}`}>Diunggah {dateTimeLabel(invoice.fakturPajakUploadedAt)}{isLateTaxInvoice ? " · Terlambat" : " · Tepat waktu"}</p></> : <><p className="text-xs">{isOverdueTaxInvoice ? "Terlambat — belum diunggah" : invoice.fakturPajakDeadlineAt ? "Belum diunggah" : "Tersedia setelah invoice dipublikasikan"}</p>{invoice.fakturPajakDeadlineAt && <p className="text-xs text-muted-foreground">Batas: {dateTimeLabel(invoice.fakturPajakDeadlineAt)}</p>}</>}</div></td><td className="p-3"><div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => setSelected(invoice)}>Detail</Button>{session?.user.role === "VENDOR" && invoice.status === "PUBLISHED" && invoice.statusPembayaran !== "PAID" && <Button size="sm" variant="outline" disabled={busy} onClick={() => setFakturPajakId(invoice.id)}>{invoice.fakturPajakNama ? "Ganti Faktur" : "Unggah Faktur"}</Button>}{isFinance && invoice.status === "DRAFT" && <><Button size="sm" disabled={busy} onClick={() => void publish(invoice)}>Publish</Button><Button size="sm" variant="outline" disabled={busy} onClick={() => void deleteDraft(invoice)}>Hapus Draft</Button></>}{isFinance && invoice.status === "PUBLISHED" && invoice.statusPembayaran !== "PAID" && <><Button size="sm" disabled={busy || !invoice.fakturPajakNama} title={invoice.fakturPajakNama ? undefined : "Menunggu vendor mengunggah faktur pajak."} onClick={() => setPaymentId(invoice.id)}>{invoice.fakturPajakNama ? "Konfirmasi Pembayaran" : "Menunggu Faktur Pajak"}</Button><Button size="sm" variant="outline" disabled={busy} onClick={() => void cancel(invoice)}>Batalkan</Button></>}{invoice.statusPembayaran === "PAID" && <a className="rounded border px-2 py-1 text-xs" href={`/api/invoice/${invoice.id}?type=transfer`} target="_blank">Bukti Transfer</a>}<Button size="sm" variant="outline" onClick={() => setInvoiceToPrint(invoice)}>Cetak</Button></div></td></tr>;
           })}
-          {!invoices.length && <tr><td className="p-6 text-center text-muted-foreground" colSpan={16}>Belum ada invoice.</td></tr>}</tbody>
+          {!invoices.length && <tr><td className="p-6 text-center text-muted-foreground" colSpan={17}>Belum ada invoice.</td></tr>}</tbody>
         </table>
       </div>
       {selected && <div className="fixed inset-0 z-50 overflow-y-auto bg-black/40 p-4" role="dialog" aria-modal="true"><div className="mx-auto my-8 max-w-5xl space-y-4 rounded-xl bg-background p-5 shadow-xl"><div className="flex justify-between"><h2 className="text-xl font-bold">Detail Invoice {selected.nomorInvoice}</h2><button onClick={() => setSelected(null)} aria-label="Tutup">✕</button></div><p>{selected.vendor?.name} · {dateLabel(selected.periodeMulai)} – {dateLabel(selected.periodeAkhir)} · {selected.status}</p>
