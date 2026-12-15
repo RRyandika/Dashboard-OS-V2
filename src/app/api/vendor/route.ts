@@ -95,10 +95,12 @@ export async function POST(req: NextRequest) {
     if (name.length > 200 || phone.length > 30 || !/^\S+@\S+\.\S+$/.test(email)) {
       return NextResponse.json({ error: "Data vendor tidak valid." }, { status: 400 });
     }
+    const normalizedPositionCodes = category === "VENDOR_OS" ? availablePositionCodes : [];
     if (
-      !Array.isArray(availablePositionCodes)
-      || availablePositionCodes.some((code) => typeof code !== "string" || !validPositionCodes.has(code))
-      || new Set(availablePositionCodes).size !== availablePositionCodes.length
+      category === "VENDOR_OS"
+      && (!Array.isArray(availablePositionCodes)
+        || availablePositionCodes.some((code) => typeof code !== "string" || !validPositionCodes.has(code))
+        || new Set(availablePositionCodes).size !== availablePositionCodes.length)
     ) {
       return NextResponse.json({ error: "Daftar jabatan yang boleh disediakan vendor tidak valid." }, { status: 400 });
     }
@@ -114,7 +116,7 @@ export async function POST(req: NextRequest) {
         email,
         phone,
         paymentTermsDays,
-        availablePositionCodes: JSON.stringify(availablePositionCodes),
+        availablePositionCodes: JSON.stringify(normalizedPositionCodes),
         status: "PENDING",
       },
     });
@@ -227,6 +229,11 @@ export async function PATCH(req: NextRequest) {
         || !Number.isInteger(paymentTermsDays) || paymentTermsDays < 0 || paymentTermsDays > 365) {
         return NextResponse.json({ error: "Data jabatan dan tarif vendor tidak valid." }, { status: 400 });
       }
+      const exists = await prisma.vendor.findUnique({ where: { id: vendorId }, select: { id: true, category: true } });
+      if (!exists) return NextResponse.json({ error: "Vendor tidak ditemukan." }, { status: 404 });
+      if (exists.category !== "VENDOR_OS") {
+        return NextResponse.json({ error: "Pengaturan jabatan hanya tersedia untuk Vendor OS." }, { status: 400 });
+      }
       if (
         availablePositionCodes.some((code) => typeof code !== "string" || !validPositionCodes.has(code))
         || new Set(availablePositionCodes).size !== availablePositionCodes.length
@@ -254,8 +261,6 @@ export async function PATCH(req: NextRequest) {
           managementFeeRate: price.managementFeeRate,
         });
       }
-      const exists = await prisma.vendor.findUnique({ where: { id: vendorId }, select: { id: true } });
-      if (!exists) return NextResponse.json({ error: "Vendor tidak ditemukan." }, { status: 404 });
       const updated = await prisma.vendor.update({
         where: { id: vendorId },
         data: {

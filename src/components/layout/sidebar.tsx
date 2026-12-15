@@ -68,17 +68,17 @@ function getNavItems(role: string, vendorCategory: VendorCategory = "VENDOR_OS")
         return [
           dashboardItem,
           { label: "Data Vendor", href: "/dashboard/vendor", icon: <Building2 size={20} /> },
-          { label: "Daftar Keluhan", href: null, icon: <FileText size={20} /> },
+          { label: "Daftar Keluhan", href: "/dashboard/keluhan", icon: <FileText size={20} /> },
           { label: "Daftar Invoice", href: "/dashboard/invoice", icon: <Receipt size={20} /> },
-          { label: "Daftar Perjalanan Aktif dan Nonaktif", href: null, icon: <History size={20} /> },
+          { label: "Daftar Perjalanan Aktif dan Nonaktif", href: "/dashboard/perjalanan", icon: <History size={20} /> },
         ];
       }
       if (vendorCategory === "VENDOR_TRUCKING_DEDICATED") {
         return [
           dashboardItem,
           { label: "Data Vendor", href: "/dashboard/vendor", icon: <Building2 size={20} /> },
-          { label: "Request Kebutuhan Kendaraan", href: null, icon: <FileText size={20} /> },
-          { label: "Daftar Keluhan", href: null, icon: <FileText size={20} /> },
+          { label: "Request Kebutuhan Kendaraan", href: "/dashboard/request-kendaraan", icon: <FileText size={20} /> },
+          { label: "Daftar Keluhan", href: "/dashboard/keluhan", icon: <FileText size={20} /> },
           { label: "Daftar Invoice", href: "/dashboard/invoice", icon: <Receipt size={20} /> },
         ];
       }

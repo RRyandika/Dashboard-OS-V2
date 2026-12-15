@@ -16,7 +16,7 @@ export async function broadcastOSRequestToEligibleVendors(
 
   const positionCode = getPositionCode(osRequest.posisi);
   const activeVendors = await tx.vendor.findMany({
-    where: { status: "ACTIVE" },
+    where: { status: "ACTIVE", category: "VENDOR_OS" },
     select: { id: true, availablePositionCodes: true },
   });
 

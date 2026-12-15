@@ -196,9 +196,10 @@ export async function POST(req: NextRequest) {
     }
     const vendorAssignment = osRequest.vendorAssignments[0] || null;
     const isBroadcastRequest = Boolean(vendorAssignment);
-    const vendor = await prisma.vendor.findUnique({ where: { id: vendorId! }, select: { availablePositionCodes: true } });
-    if (!parseVendorPositionCodes(vendor?.availablePositionCodes).includes(getPositionCode(osRequest.posisi))
-      && !osRequest.alasan?.startsWith("Otomatis:")) {
+    const vendor = await prisma.vendor.findUnique({ where: { id: vendorId! }, select: { category: true, availablePositionCodes: true } });
+    if (!osRequest.alasan?.startsWith("Otomatis:")
+      && (vendor?.category !== "VENDOR_OS"
+        || !parseVendorPositionCodes(vendor.availablePositionCodes).includes(getPositionCode(osRequest.posisi)))) {
       return NextResponse.json({ error: "Vendor tidak diizinkan menyediakan jabatan untuk request ini." }, { status: 403 });
     }
     const allReplacementTargetIds = Array.isArray(osRequest.mitraTargets)

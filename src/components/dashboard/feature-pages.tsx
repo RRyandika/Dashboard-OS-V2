@@ -26,6 +26,7 @@ interface ApiState<T> {
 interface Vendor {
   id: string;
   name: string;
+  category?: VendorCategory;
   status: string;
   address?: string | null;
   phone?: string | null;
@@ -2591,7 +2592,7 @@ export function VendorManagementPage({ category = "VENDOR_OS" }: { category?: Ve
           <label className="block space-y-1 text-sm">Email<RequiredMark /><input className={fieldClass} type="email" value={vendorForm.email} onChange={(event) => setVendorForm({ ...vendorForm, email: event.target.value })} required /></label>
           <label className="block space-y-1 text-sm">No. Telepon<RequiredMark /><input className={fieldClass} type="tel" value={vendorForm.phone} onChange={(event) => setVendorForm({ ...vendorForm, phone: event.target.value })} required maxLength={30} /></label>
           <label className="block space-y-1 text-sm">TOP (hari)<RequiredMark /><input className={fieldClass} type="number" min="0" max="365" step="1" value={vendorForm.paymentTermsDays} onChange={(event) => setVendorForm({ ...vendorForm, paymentTermsDays: Number(event.target.value) })} required /></label>
-          <fieldset className="space-y-2 sm:col-span-2">
+          {category === "VENDOR_OS" && <fieldset className="space-y-2 sm:col-span-2">
             <legend className="text-sm">Jabatan yang boleh disediakan vendor</legend>
             <div className="grid gap-2 sm:grid-cols-2">
               {VENDOR_POSITIONS.map((position) => <label key={position.code} className="flex items-center gap-2 rounded-md border p-2 text-sm">
@@ -2609,7 +2610,7 @@ export function VendorManagementPage({ category = "VENDOR_OS" }: { category?: Ve
                 <span>{position.code}: {position.label}</span>
               </label>)}
             </div>
-          </fieldset>
+          </fieldset>}
           <FormError error={error} />
           <div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={saving} onClick={() => setShowCreateVendor(false)}>Batal</Button><Button type="submit" disabled={saving}>{saving ? "Menyimpan..." : "Submit"}</Button></div>
         </form></DialogContent>
@@ -2627,7 +2628,7 @@ export function VendorManagementPage({ category = "VENDOR_OS" }: { category?: Ve
           <label className="space-y-1">TOP (hari)<input className={fieldClass} type="number" min="0" max="365" step="1" value={detailVendor.paymentTermsDays ?? 30} disabled={saving} onChange={(event) => setDetailVendor({ ...detailVendor, paymentTermsDays: Number(event.target.value) })} /></label>
           {detailVendor.removalReason && <p className="sm:col-span-2">Alasan tidak digunakan: <strong>{detailVendor.removalReason}</strong></p>}
           {detailVendor.initialPassword && <div className="rounded-md border border-blue-200 bg-blue-50 p-4 sm:col-span-2"><h3 className="mb-2 font-semibold">Kredensial Vendor</h3><p>Username: <strong>{detailVendor.initialUsername || detailVendor.email}</strong></p><p>Password awal: <code className="break-all">{detailVendor.initialPassword}</code></p><p className="mt-2 text-xs text-muted-foreground">Kredensial tersedia sampai Vendor mengganti password pertamanya.</p></div>}
-          {serviceSettings && <section className="space-y-4 border-t pt-4 sm:col-span-2">
+          {category === "VENDOR_OS" && serviceSettings && <section className="space-y-4 border-t pt-4 sm:col-span-2">
             <div>
               <h3 className="font-semibold">Jabatan yang boleh disediakan vendor</h3>
               <p className="text-xs text-muted-foreground">VM menentukan pilihan jabatan yang tersedia untuk vendor ini.</p>
@@ -3734,7 +3735,11 @@ export function OSRequestPage() {
     <DataTable headers={tableHeaders}>
       {items.map((item) => {
         const targetMitras = resolveMitraTargets(item);
-        const eligibleVendors = vendors.data.filter((vendor) => vendor.status === "ACTIVE" && (vendor.availablePositionCodes || []).includes(getPositionCode(item.posisi)));
+        const eligibleVendors = vendors.data.filter((vendor) =>
+          vendor.status === "ACTIVE"
+          && vendor.category === "VENDOR_OS"
+          && (vendor.availablePositionCodes || []).includes(getPositionCode(item.posisi)),
+        );
         const durationStarted = item.vendorNotifiedAt ? new Date(item.vendorNotifiedAt).getTime() : null;
         const durationEnded = item.vendorSubmittedAt ? new Date(item.vendorSubmittedAt).getTime() : Date.now();
         const elapsedMinutes = durationStarted ? Math.max(0, Math.floor((durationEnded - durationStarted) / 60_000)) : null;
@@ -4554,5 +4559,264 @@ export function ApprovalPage() {
         </DialogFooter>
       </Dialog>
     </FeaturePage>
+  );
+}
+
+interface PulledDataRow {
+  id: string;
+  primaryCategory: string;
+  fleetCategory: string;
+  title: string;
+  description: string;
+  date: string;
+  status: string;
+  createdAt: string;
+}
+
+function PulledDataPage({
+  title,
+  description,
+  storageKey,
+  mode,
+}: {
+  title: string;
+  description: string;
+  storageKey: string;
+  mode: "complaint" | "trip" | "vehicle-request";
+}) {
+  const [rows, setRows] = useState<PulledDataRow[]>([]);
+  const [open, setOpen] = useState(false);
+  const [vendorCategory, setVendorCategory] = useState<VendorCategory>("VENDOR_OS");
+  const [primaryCategory, setPrimaryCategory] = useState("");
+  const [fleetCategory, setFleetCategory] = useState("");
+  const [titleValue, setTitleValue] = useState("");
+  const [detail, setDetail] = useState("");
+  const [date, setDate] = useState("");
+  const [status, setStatus] = useState(mode === "trip" ? "Aktif" : "Baru");
+
+  useEffect(() => {
+    const storedCategory = window.sessionStorage.getItem("vm-vendor-category");
+    if (storedCategory) setVendorCategory(storedCategory as VendorCategory);
+
+    try {
+      const savedRows = window.localStorage.getItem(storageKey);
+      if (savedRows) setRows(JSON.parse(savedRows) as PulledDataRow[]);
+    } catch {
+      setRows([]);
+    }
+  }, [storageKey]);
+
+  function saveRows(nextRows: PulledDataRow[]) {
+    setRows(nextRows);
+    window.localStorage.setItem(storageKey, JSON.stringify(nextRows));
+  }
+
+  function closeDialog() {
+    setOpen(false);
+    setPrimaryCategory("");
+    setFleetCategory("");
+    setTitleValue("");
+    setDetail("");
+    setDate("");
+    setStatus(mode === "trip" ? "Aktif" : "Baru");
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!titleValue.trim()) return;
+    if ((mode === "complaint" || mode === "vehicle-request") && (!primaryCategory || !fleetCategory)) return;
+
+    const nextRow: PulledDataRow = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      primaryCategory: mode === "trip" ? status : primaryCategory,
+      fleetCategory,
+      title: titleValue.trim(),
+      description: detail.trim(),
+      date,
+      status,
+      createdAt: new Date().toISOString(),
+    };
+    saveRows([nextRow, ...rows]);
+    closeDialog();
+  }
+
+  const isDedicatedComplaint = mode === "complaint" && vendorCategory === "VENDOR_TRUCKING_DEDICATED";
+  const primaryOptions =
+    mode === "trip"
+      ? ["Aktif", "Nonaktif"]
+      : mode === "vehicle-request"
+        ? ["Permintaan Kendaraan"]
+        : isDedicatedComplaint
+          ? ["Kendaraan", "Driver", "Kecelakaan"]
+          : ["Keluhan FTL", "Kecelakaan"];
+
+  const fleetOptions =
+    primaryCategory === "Kecelakaan"
+      ? ["Armada Vendor", "Armada Inhouse (Driver)"]
+      : ["Armada Vendor", "Armada Inhouse"];
+
+  return (
+    <FeaturePage title={title} description={description} roles={["VM"]}>
+      <div className="flex justify-end">
+        <Button onClick={() => setOpen(true)}>Tarik Data</Button>
+      </div>
+
+      <Card>
+        <CardContent className="p-0">
+          {!rows.length ? (
+            <p className="p-6 text-sm text-muted-foreground">Belum ada data. Gunakan tombol &quot;Tarik Data&quot; untuk menambahkan data.</p>
+          ) : (
+            <DataTable headers={["Tanggal", "Kategori", "Armada", "Judul", "Keterangan", "Status"]}>
+              {rows.map((row) => (
+                <TableRow key={row.id}>
+                  <TableCell>{row.date ? new Date(`${row.date}T00:00:00`).toLocaleDateString("id-ID") : "-"}</TableCell>
+                  <TableCell>{row.primaryCategory || "-"}</TableCell>
+                  <TableCell>{row.fleetCategory || "-"}</TableCell>
+                  <TableCell className="font-medium">{row.title}</TableCell>
+                  <TableCell className="max-w-xs whitespace-pre-wrap">{row.description || "-"}</TableCell>
+                  <TableCell><StatusBadge status={row.status} /></TableCell>
+                </TableRow>
+              ))}
+            </DataTable>
+          )}
+        </CardContent>
+      </Card>
+
+      <Dialog open={open} onOpenChange={(nextOpen) => { if (!nextOpen) closeDialog(); }}>
+        <DialogHeader>
+          <DialogTitle>Tarik Data</DialogTitle>
+        </DialogHeader>
+        <DialogContent>
+          <form id="pulled-data-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
+            {mode === "complaint" && (
+              <>
+                <label className="block space-y-1 text-sm font-medium">
+                  Jenis Keluhan
+                  <select
+                    className={fieldClass}
+                    required
+                    value={primaryCategory}
+                    onChange={(event) => {
+                      setPrimaryCategory(event.target.value);
+                      setFleetCategory("");
+                    }}
+                  >
+                    <option value="">Pilih jenis keluhan</option>
+                    {primaryOptions.map((option) => <option key={option} value={option}>{option}</option>)}
+                  </select>
+                </label>
+                {primaryCategory && (
+                  <label className="block space-y-1 text-sm font-medium">
+                    Pilihan Armada
+                    <select
+                      className={fieldClass}
+                      required
+                      value={fleetCategory}
+                      onChange={(event) => setFleetCategory(event.target.value)}
+                    >
+                      <option value="">Pilih armada</option>
+                      {fleetOptions.map((option) => <option key={option} value={option}>{option}</option>)}
+                    </select>
+                  </label>
+                )}
+              </>
+            )}
+
+            {mode === "vehicle-request" && (
+              <label className="block space-y-1 text-sm font-medium">
+                Jenis Permintaan
+                <select className={fieldClass} required value={primaryCategory} onChange={(event) => setPrimaryCategory(event.target.value)}>
+                  <option value="">Pilih jenis permintaan</option>
+                  {primaryOptions.map((option) => <option key={option} value={option}>{option}</option>)}
+                </select>
+              </label>
+            )}
+
+            {mode === "vehicle-request" && primaryCategory && (
+              <label className="block space-y-1 text-sm font-medium">
+                Pilihan Armada
+                <select className={fieldClass} required value={fleetCategory} onChange={(event) => setFleetCategory(event.target.value)}>
+                  <option value="">Pilih armada</option>
+                  <option value="Armada Vendor">Armada Vendor</option>
+                  <option value="Armada Inhouse">Armada Inhouse</option>
+                </select>
+              </label>
+            )}
+
+            {mode === "trip" && (
+              <label className="block space-y-1 text-sm font-medium">
+                Status Perjalanan
+                <select className={fieldClass} required value={status} onChange={(event) => setStatus(event.target.value)}>
+                  {primaryOptions.map((option) => <option key={option} value={option}>{option}</option>)}
+                </select>
+              </label>
+            )}
+
+            <label className="block space-y-1 text-sm font-medium sm:col-span-2">
+              Judul / Nomor Data
+              <input className={fieldClass} required value={titleValue} onChange={(event) => setTitleValue(event.target.value)} placeholder="Contoh: Keluhan kendaraan B 1234 ABC" />
+            </label>
+
+            <label className="block space-y-1 text-sm font-medium">
+              Tanggal
+              <input className={fieldClass} type="date" value={date} onChange={(event) => setDate(event.target.value)} />
+            </label>
+
+            {mode !== "trip" && (
+              <label className="block space-y-1 text-sm font-medium">
+                Status
+                <select className={fieldClass} value={status} onChange={(event) => setStatus(event.target.value)}>
+                  <option value="Baru">Baru</option>
+                  <option value="Diproses">Diproses</option>
+                  <option value="Selesai">Selesai</option>
+                </select>
+              </label>
+            )}
+
+            <label className="block space-y-1 text-sm font-medium sm:col-span-2">
+              Keterangan
+              <textarea className={fieldClass} rows={4} value={detail} onChange={(event) => setDetail(event.target.value)} placeholder="Tambahkan keterangan data..." />
+            </label>
+          </form>
+        </DialogContent>
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={closeDialog}>Batal</Button>
+          <Button type="submit" form="pulled-data-form">Simpan Data</Button>
+        </DialogFooter>
+      </Dialog>
+    </FeaturePage>
+  );
+}
+
+export function ComplaintsPage() {
+  return (
+    <PulledDataPage
+      title="Daftar Keluhan"
+      description="Kelola keluhan FTL, dedicated, kendaraan, driver, dan kecelakaan."
+      storageKey="vm-pulled-complaints"
+      mode="complaint"
+    />
+  );
+}
+
+export function TripsPage() {
+  return (
+    <PulledDataPage
+      title="Daftar Perjalanan Aktif dan Nonaktif"
+      description="Kelola data perjalanan berdasarkan status aktif atau nonaktif."
+      storageKey="vm-pulled-trips"
+      mode="trip"
+    />
+  );
+}
+
+export function VehicleRequestsPage() {
+  return (
+    <PulledDataPage
+      title="Request Kebutuhan Kendaraan"
+      description="Kelola permintaan kebutuhan kendaraan pada kategori trucking dedicated."
+      storageKey="vm-pulled-vehicle-requests"
+      mode="vehicle-request"
+    />
   );
 }

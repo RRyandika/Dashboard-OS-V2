@@ -249,8 +249,9 @@ export async function POST(req: NextRequest) {
     const effectiveWorkHours = needsMitraId ? orderedTargetProfiles[0].waktuKerja : waktuKerja;
 
     if (type === "PERGANTIAN" && targetVendorId) {
-      const vendor = await prisma.vendor.findUnique({ where: { id: targetVendorId }, select: { availablePositionCodes: true } });
-      if (!parseVendorPositionCodes(vendor?.availablePositionCodes).includes(getPositionCode(effectivePosition))) {
+      const vendor = await prisma.vendor.findUnique({ where: { id: targetVendorId }, select: { category: true, availablePositionCodes: true } });
+      if (vendor?.category !== "VENDOR_OS"
+        || !parseVendorPositionCodes(vendor.availablePositionCodes).includes(getPositionCode(effectivePosition))) {
         return NextResponse.json({ error: "Vendor belum diizinkan menyediakan jabatan Mitra OS ini. Hubungi VM untuk mengatur jabatan vendor." }, { status: 409 });
       }
     }
