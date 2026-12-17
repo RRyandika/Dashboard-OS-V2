@@ -20,6 +20,7 @@ import {
   Menu,
   X,
   ChevronDown,
+  ExternalLink,
 } from "lucide-react";
 import VendorSettings from "./vendor-settings";
 import ChangePasswordButton from "./change-password-button";
@@ -34,6 +35,7 @@ interface NavItem {
   label: string;
   href: string | null;
   icon: React.ReactNode;
+  external?: boolean;
 }
 
 function isVendorCategory(value: string | null): value is VendorCategory {
@@ -71,7 +73,22 @@ function getNavItems(role: string, vendorCategory: VendorCategory = "VENDOR_OS")
           { label: "Data Vendor", href: "/dashboard/vendor", icon: <Building2 size={20} /> },
           { label: "Daftar Keluhan", href: "/dashboard/keluhan", icon: <FileText size={20} /> },
           { label: "Daftar Invoice", href: "/dashboard/invoice", icon: <Receipt size={20} /> },
-          { label: "Daftar Perjalanan Aktif dan Nonaktif", href: "/dashboard/perjalanan", icon: <History size={20} /> },
+          ...(vendorCategory === "VENDOR_TRUCKING_FTL"
+            ? [{
+                label: "Bidding FTL",
+                href: "https://bidding-ftl.stage.wahana.com/ftl/login",
+                icon: <FileText size={20} />,
+                external: true,
+              }]
+            : []),
+          {
+            label: "Daftar Perjalanan FTL",
+            href: vendorCategory === "VENDOR_TRUCKING_FTL"
+              ? "https://script.google.com/macros/s/AKfycbziIEyuc3ukASbc-UWBrvAf0r2zfCGshfXa5abMRILl5BAOTNu6_p6XKIdcILUchGEm/exec"
+              : "/dashboard/perjalanan",
+            icon: <History size={20} />,
+            external: vendorCategory === "VENDOR_TRUCKING_FTL",
+          },
         ];
       }
       if (vendorCategory === "VENDOR_TRUCKING_DEDICATED") {
@@ -193,6 +210,8 @@ export default function Sidebar({ role, userName, vendorName }: SidebarProps) {
       <div key={item.label}>
         <Link
           href={href}
+          target={item.external ? "_blank" : undefined}
+          rel={item.external ? "noopener noreferrer" : undefined}
           onClick={() => {
             if (category) {
               setVendorCategory(category);
@@ -202,12 +221,13 @@ export default function Sidebar({ role, userName, vendorName }: SidebarProps) {
           }}
           className={cn(
             "flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-colors",
-            pathname === item.href ? "bg-primary text-white" : "text-gray-700 hover:bg-muted"
+            !item.external && pathname === item.href ? "bg-primary text-white" : "text-gray-700 hover:bg-muted"
           )}
         >
           {item.icon}
           <span className="flex-1">{item.label}</span>
-          {(notificationCounts[item.href] || 0) > 0 && (
+          {item.external && <ExternalLink size={20} aria-hidden="true" />}
+          {!item.external && (notificationCounts[item.href] || 0) > 0 && (
             <span aria-label={`${notificationCounts[item.href]} aksi atau pemberitahuan`} className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1.5 text-[11px] font-bold leading-none text-white">
               {notificationCounts[item.href]}
             </span>

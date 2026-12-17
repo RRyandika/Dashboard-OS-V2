@@ -4920,7 +4920,7 @@ export function ComplaintsPage() {
 export function TripsPage() {
   return (
     <PulledDataPage
-      title="Daftar Perjalanan Aktif dan Nonaktif"
+      title="Daftar Perjalanan FTL"
       description="Kelola data perjalanan berdasarkan status aktif atau nonaktif."
       storageKey="vm-pulled-trips"
       mode="trip"
